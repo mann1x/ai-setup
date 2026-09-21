@@ -5,6 +5,7 @@ import {
   isCaliberCommand,
   isNpxResolution,
   resolveWindowsNodeBinInvocation,
+  resolveCaliberHookInvoker,
   toHookPath,
 } from './resolve-caliber.js';
 import {
@@ -23,7 +24,10 @@ const REFRESH_TAIL = 'refresh --quiet';
 const HOOK_DESCRIPTION = 'Caliber: auto-refreshing docs based on code changes';
 
 function getHookCommand(): string {
-  // Use node-direct on Windows (no VBS — SessionEnd may need stdout).
+  // Windows: launcher-wrapped node-direct (hook-launcher.exe), so this fires
+  // without a console window and keeps its stdout; see
+  // ``resolveCaliberHookInvoker``. Elsewhere the shared "$HOME" launcher.
+  if (process.platform === 'win32') return `${resolveCaliberHookInvoker()} ${REFRESH_TAIL}`;
   const cmd = resolveHookCommand();
   const direct = resolveWindowsNodeBinInvocation(cmd);
   return `${direct ?? toHookPath(cmd)} ${REFRESH_TAIL}`;
@@ -76,7 +80,11 @@ export function isHookInstalled(): boolean {
   return findHookIndex(sessionEnd) !== -1;
 }
 
-export function installHook(): { installed: boolean; alreadyInstalled: boolean } {
+export function installHook(): {
+  installed: boolean;
+  alreadyInstalled: boolean;
+  upgraded: boolean;
+} {
   const settings = readSettings();
 
   if (!settings.hooks) settings.hooks = {};
@@ -84,13 +92,21 @@ export function installHook(): { installed: boolean; alreadyInstalled: boolean }
 
   const existingIndex = findHookIndex(settings.hooks.SessionEnd);
   if (existingIndex !== -1) {
-    const staleHooks = settings.hooks.SessionEnd[existingIndex].hooks.filter(
-      (hook) => isCaliberCommand(hook.command, REFRESH_TAIL) && hasStaleCaliberPath(hook.command),
-    );
-    if (staleHooks.length === 0) return { installed: false, alreadyInstalled: true };
-    for (const hook of staleHooks) hook.command = getHookCommand();
-    writeSettings(settings);
-    return { installed: true, alreadyInstalled: false };
+    // Ours, but maybe written for another path or by an older version with a
+    // different invoker. POSIX rewrites only a path stale on this machine
+    // (#271: a teammate's live install is kept); Windows rewrites any older
+    // invoker form, which hasStaleCaliberPath does not see there.
+    const desired = getHookCommand();
+    let upgraded = false;
+    for (const hook of settings.hooks.SessionEnd[existingIndex].hooks ?? []) {
+      if (!isCaliberCommand(hook.command, REFRESH_TAIL) || hook.command === desired) continue;
+      if (process.platform === 'win32' || hasStaleCaliberPath(hook.command)) {
+        hook.command = desired;
+        upgraded = true;
+      }
+    }
+    if (upgraded) writeSettings(settings);
+    return { installed: false, alreadyInstalled: true, upgraded };
   }
 
   settings.hooks.SessionEnd.push({
@@ -99,7 +115,7 @@ export function installHook(): { installed: boolean; alreadyInstalled: boolean }
   });
 
   writeSettings(settings);
-  return { installed: true, alreadyInstalled: false };
+  return { installed: true, alreadyInstalled: false, upgraded: false };
 }
 
 export function removeHook(): { removed: boolean; notFound: boolean } {
