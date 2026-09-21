@@ -48,6 +48,7 @@
   "files": [
     "dist/**/*.js",
     "dist/**/*.vbs",
+    "dist/**/*.cs",
     "README.md",
     "LICENSE",
     "dist/**/*.ts",
