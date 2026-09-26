@@ -363,7 +363,8 @@ describe('config', () => {
   });
 
   describe('modelBlockEnabled', () => {
-    afterEach(() => {
+    // setup.ts pins CALIBER_MODEL_BLOCK=1; these tests exercise the file.
+    beforeEach(() => {
       delete process.env.CALIBER_MODEL_BLOCK;
     });
 

@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
-import { appendManagedBlocks, type TargetAgent } from './pre-commit-block.js';
+import { appendManagedBlocks, removeModelBlock, type TargetAgent } from './pre-commit-block.js';
+import { modelBlockEnabled } from '../llm/config.js';
 
 interface RefreshDocs {
   agentsMd?: string | null;
@@ -32,6 +33,43 @@ function writeFileGroup(
     fs.writeFileSync(filePath, file.content);
     return filePath.replace(/\\/g, '/');
   });
+}
+
+/** The managed docs that can carry a model block. */
+const MODEL_BLOCK_DOCS = ['CLAUDE.md', 'AGENTS.md', '.github/copilot-instructions.md'];
+
+/**
+ * With the model block turned off, take it out of every managed doc under
+ * `dirs` (relative to `baseDir`), whether or not a refresh rewrites that
+ * doc. appendManagedBlocks only runs on docs the LLM updated, so without
+ * this a block committed earlier stayed until that particular file
+ * happened to change. Returns the files changed, relative to `baseDir`.
+ */
+export function removeDisabledModelBlocks(
+  baseDir: string,
+  dirs: string[] = ['.'],
+  enabled: boolean = modelBlockEnabled(),
+): string[] {
+  if (enabled) return [];
+  const changed: string[] = [];
+  for (const dir of dirs.length ? dirs : ['.']) {
+    for (const rel of MODEL_BLOCK_DOCS) {
+      const relPath = (dir === '.' ? rel : path.join(dir, rel)).replace(/\\/g, '/');
+      const full = path.join(baseDir, relPath);
+      let content: string;
+      try {
+        content = fs.readFileSync(full, 'utf-8');
+      } catch {
+        continue;
+      }
+      const out = removeModelBlock(content);
+      if (out !== content) {
+        fs.writeFileSync(full, out);
+        changed.push(relPath);
+      }
+    }
+  }
+  return changed;
 }
 
 export function writeRefreshDocs(docs: RefreshDocs, dir: string = '.'): string[] {

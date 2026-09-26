@@ -12,6 +12,11 @@ process.env.USERPROFILE = isolatedHome;
 beforeAll(() => fs.mkdirSync(isolatedHome, { recursive: true }));
 afterAll(() => fs.rmSync(isolatedHome, { recursive: true, force: true }));
 
+// Pin the managed model block on: modelBlockEnabled() otherwise reads the
+// developer's real ~/.caliber/config.json, so a machine with
+// "modelBlock": false would fail every test that expects the block.
+process.env.CALIBER_MODEL_BLOCK = '1';
+
 vi.mock('../llm/index.js', () => ({
   loadConfig: vi.fn().mockReturnValue({ provider: 'anthropic', model: 'claude-sonnet-4-6', apiKey: 'test-key' }),
   getProvider: vi.fn().mockReturnValue({

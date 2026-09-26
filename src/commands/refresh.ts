@@ -6,7 +6,7 @@ import pLimit from 'p-limit';
 import { isGitRepo } from '../fingerprint/git.js';
 import { collectDiff, scopeDiffToDir, type DiffResult } from '../lib/git-diff.js';
 import { readState, writeState, getCurrentHeadSha } from '../lib/state.js';
-import { writeRefreshDocs } from '../writers/refresh.js';
+import { removeDisabledModelBlocks, writeRefreshDocs } from '../writers/refresh.js';
 import { collectFingerprint } from '../fingerprint/index.js';
 import { refreshDocs } from '../ai/refresh.js';
 import { readLearnedSection } from '../learner/writer.js';
@@ -318,6 +318,16 @@ async function refreshSingleRepo(
 ): Promise<void> {
   const quiet = !!options.quiet;
   const prefix = options.label ? `${chalk.bold(options.label)} ` : '';
+
+  // Before the cooldown / no-changes exits: turning the model block off
+  // must take effect on the next refresh, not on the next time the LLM
+  // happens to rewrite a doc that carries one.
+  if (!options.dryRun) {
+    const cleaned = removeDisabledModelBlocks(repoDir, discoverConfigDirs(repoDir));
+    if (cleaned.length > 0) {
+      log(quiet, chalk.dim(`${prefix}Removed the model block (modelBlock is off) from ${cleaned.join(', ')}`));
+    }
+  }
 
   const state = readState();
   const lastSha = state?.lastRefreshSha ?? null;
