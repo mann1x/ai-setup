@@ -10,6 +10,7 @@ import {
   resolveFromEnv,
   readConfigFile,
   writeConfigFile,
+  modelBlockEnabled,
   DEFAULT_MODELS,
   DEFAULT_FAST_MODELS,
   getFastModel,
@@ -358,6 +359,52 @@ describe('config', () => {
       const config = loadConfig();
       expect(config?.provider).toBe('openai');
       expect(config?.apiKey).toBe('sk-from-env');
+    });
+  });
+
+  describe('modelBlockEnabled', () => {
+    afterEach(() => {
+      delete process.env.CALIBER_MODEL_BLOCK;
+    });
+
+    it('is on by default', () => {
+      vi.mocked(fs.readFileSync).mockImplementation(() => { throw new Error('ENOENT'); });
+      expect(modelBlockEnabled()).toBe(true);
+    });
+
+    it('is off with "modelBlock": false in config.json', () => {
+      vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify({ provider: 'claude-cli', modelBlock: false }));
+      expect(modelBlockEnabled()).toBe(false);
+    });
+
+    it('the environment variable wins over the file, both ways', () => {
+      vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify({ modelBlock: false }));
+      process.env.CALIBER_MODEL_BLOCK = '1';
+      expect(modelBlockEnabled()).toBe(true);
+      vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify({}));
+      for (const v of ['0', 'off', 'FALSE', 'no']) {
+        process.env.CALIBER_MODEL_BLOCK = v;
+        expect(modelBlockEnabled()).toBe(false);
+      }
+    });
+  });
+
+  describe('writeConfigFile keeps the non-LLM keys', () => {
+    it('carries machineId, telemetryNoticeShown and modelBlock over, and nothing else', () => {
+      vi.mocked(fs.existsSync).mockReturnValue(true);
+      vi.mocked(fs.writeFileSync).mockReturnValue(undefined);
+      vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify({
+        provider: 'openai', apiKey: 'sk-old', baseUrl: 'http://old',
+        machineId: 'm-1', telemetryNoticeShown: true, modelBlock: false,
+      }));
+
+      writeConfigFile({ provider: 'claude-cli', model: 'default' });
+
+      const parsed = JSON.parse(vi.mocked(fs.writeFileSync).mock.calls[0][1] as string);
+      expect(parsed).toEqual({
+        machineId: 'm-1', telemetryNoticeShown: true, modelBlock: false,
+        provider: 'claude-cli', model: 'default',
+      });
     });
   });
 

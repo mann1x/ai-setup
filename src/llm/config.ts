@@ -181,12 +181,47 @@ export function readConfigFile(): LLMConfig | null {
   }
 }
 
+/**
+ * Keys in config.json that are not LLM settings. writeConfigFile replaces
+ * the LLM part of the file, so these are carried over from the current
+ * file — otherwise `caliber config` silently dropped them. (Anything else
+ * is deliberately not merged: a previous provider's apiKey/baseUrl must
+ * not survive a provider change.)
+ */
+const PRESERVED_CONFIG_KEYS = ['machineId', 'telemetryNoticeShown', 'modelBlock'] as const;
+
+function readRawConfig(): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf-8'));
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Whether managed docs (CLAUDE.md, AGENTS.md, copilot-instructions.md) get
+ * the "Model Configuration" block recommending DEFAULT_MODELS.anthropic.
+ * Off with CALIBER_MODEL_BLOCK=0|off|false|no, or `"modelBlock": false` in
+ * ~/.caliber/config.json; the environment variable wins.
+ */
+export function modelBlockEnabled(): boolean {
+  const env = process.env.CALIBER_MODEL_BLOCK?.trim().toLowerCase();
+  if (env) return !['0', 'off', 'false', 'no'].includes(env);
+  return readRawConfig().modelBlock !== false;
+}
+
 export function writeConfigFile(config: LLMConfig): void {
   if (!fs.existsSync(CONFIG_DIR)) {
     fs.mkdirSync(CONFIG_DIR, { recursive: true });
   }
 
-  const sanitized = { ...config };
+  const current = readRawConfig();
+  const preserved: Record<string, unknown> = {};
+  for (const key of PRESERVED_CONFIG_KEYS) {
+    if (key in current) preserved[key] = current[key];
+  }
+  const sanitized = { ...preserved, ...config };
   if (sanitized.apiKey) {
     sanitized.apiKey = sanitized.apiKey.trim();
   }

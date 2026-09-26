@@ -1,5 +1,5 @@
 import { displayCaliberName } from '../lib/resolve-caliber.js';
-import { DEFAULT_MODELS } from '../llm/config.js';
+import { DEFAULT_MODELS, modelBlockEnabled } from '../llm/config.js';
 
 export type ConfigPlatform = 'claude' | 'copilot' | 'codex';
 export type TargetAgent = 'claude' | 'cursor' | 'codex' | 'opencode' | 'github-copilot';
@@ -209,7 +209,22 @@ export function hasModelBlock(content: string): boolean {
   return false;
 }
 
-export function appendModelBlock(content: string): string {
+const MODEL_BLOCK_RE = new RegExp(
+  `\\n*${MODEL_BLOCK_START.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s\\S]*?${MODEL_BLOCK_END.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n?`,
+);
+
+/**
+ * Remove the managed model block (only the marker-delimited one Caliber
+ * wrote — a hand-written "Model Configuration" section is left alone).
+ */
+export function removeModelBlock(content: string): string {
+  if (!content.includes(MODEL_BLOCK_START)) return content;
+  return content.replace(MODEL_BLOCK_RE, '\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
+}
+
+export function appendModelBlock(content: string, enabled: boolean = modelBlockEnabled()): string {
+  // Opted out: take back a block written earlier, add nothing.
+  if (!enabled) return removeModelBlock(content);
   if (hasModelBlock(content)) return content;
   const trimmed = content.trimEnd();
   return trimmed + '\n\n' + buildManagedModelBlock() + '\n';
