@@ -22,11 +22,23 @@ const VBS_FINALIZE =
  * Hook commands are stored relative to the project root (`.claude/settings.json`),
  * so these tests need a real cwd rather than a mocked fs.
  */
+const ORIGINAL_PLATFORM = process.platform;
+function setPlatform(platform: NodeJS.Platform): void {
+  Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+}
+
+/**
+ * The refresh is a Windows repair: there the invoker form changed (wscript/VBS
+ * -> hook-launcher.exe) and ``hasStaleCaliberPath`` never fires. On POSIX the
+ * stale-path repair owns it, so these run as win32 (csc is mocked away, so the
+ * expected form is the unwrapped path).
+ */
 describe('learning-hook refresh (an installed hook is not necessarily a current one)', () => {
   let cwd: string;
   let tmp: string;
 
   beforeEach(async () => {
+    setPlatform('win32');
     cwd = process.cwd();
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'caliber-hook-refresh-'));
     process.chdir(tmp);
@@ -37,6 +49,7 @@ describe('learning-hook refresh (an installed hook is not necessarily a current 
   });
 
   afterEach(() => {
+    setPlatform(ORIGINAL_PLATFORM);
     process.chdir(cwd);
     fs.rmSync(tmp, { recursive: true, force: true });
     vi.restoreAllMocks();
@@ -200,12 +213,32 @@ describe('learning-hook refresh (an installed hook is not necessarily a current 
 
     const { installHook } = await import('../hooks.js');
     const r = installHook();
-    expect(r).toEqual({ installed: false, alreadyInstalled: true, upgraded: true });
+    expect(r).toEqual({ installed: true, alreadyInstalled: false, upgraded: true });
     expect(readSettings().hooks.SessionEnd[0].hooks[0].command).toBe(
       '/usr/local/bin/caliber refresh --quiet',
     );
 
     // Second run has nothing to do.
     expect(installHook().upgraded).toBe(false);
+  });
+  it("on POSIX keeps a teammate's live caliber path (the stale-path repair decides)", async () => {
+    setPlatform('linux');
+    const home = process.env.HOME;
+    process.env.HOME = tmp; // resolving may write the $HOME launcher
+    try {
+      const bin = path.join(tmp, 'teammate', 'bin');
+      fs.mkdirSync(bin, { recursive: true });
+      fs.writeFileSync(path.join(bin, 'caliber'), '#!/bin/sh\n', { mode: 0o755 });
+      const live = `${path.join(bin, 'caliber')} learn observe`;
+      writeSettings({
+        hooks: { PostToolUse: [{ matcher: '', hooks: [{ type: 'command', command: live }] }] },
+      });
+
+      const { refreshLearningHooks } = await import('../learning-hooks.js');
+      expect(refreshLearningHooks()).toEqual({ updated: 0 });
+      expect(readSettings().hooks.PostToolUse[0].hooks[0].command).toBe(live);
+    } finally {
+      process.env.HOME = home;
+    }
   });
 });

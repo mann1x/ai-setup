@@ -7,6 +7,11 @@ import {
   resolveHookInvoker,
 } from './hook-launcher.js';
 
+/** ``refreshed`` only when something was rewritten, so results stay unchanged otherwise. */
+function withRefreshed(n: number): { refreshed?: number } {
+  return n > 0 ? { refreshed: n } : {};
+}
+
 // ── Claude Code hooks ────────────────────────────────────────────────
 
 const SETTINGS_PATH = path.join('.claude', 'settings.json');
@@ -158,13 +163,14 @@ export function refreshLearningHooks(): { updated: number } {
 export function installLearningHooks(): {
   installed: boolean;
   alreadyInstalled: boolean;
-  refreshed: number;
+  /** Commands rewritten for this version; absent when none were. */
+  refreshed?: number;
 } {
   const repaired = repairStaleLearningHooks();
   if (areLearningHooksInstalled()) {
     // Present but possibly stale: an upgrade has to reach these too.
     const refreshed = refreshLearningHooks().updated;
-    return { installed: repaired, alreadyInstalled: !repaired, refreshed };
+    return { installed: repaired, alreadyInstalled: !repaired, ...withRefreshed(refreshed) };
   }
 
   const settings = readSettings();
@@ -187,7 +193,11 @@ export function installLearningHooks(): {
   writeSettings(settings);
   // A partially-installed project can hold stale entries next to the ones
   // just added.
-  return { installed: true, alreadyInstalled: false, refreshed: refreshLearningHooks().updated };
+  return {
+    installed: true,
+    alreadyInstalled: false,
+    ...withRefreshed(refreshLearningHooks().updated),
+  };
 }
 
 // ── Cursor hooks (https://cursor.com/docs/hooks) ─────────────────────
@@ -314,13 +324,14 @@ export function refreshCursorLearningHooks(): { updated: number } {
 export function installCursorLearningHooks(): {
   installed: boolean;
   alreadyInstalled: boolean;
-  refreshed: number;
+  /** Commands rewritten for this version; absent when none were. */
+  refreshed?: number;
 } {
   const renamed = migrateCursorPromptHookEvent();
   const repaired = repairStaleCursorHooks() || renamed;
   if (areCursorLearningHooksInstalled()) {
     const refreshed = refreshCursorLearningHooks().updated;
-    return { installed: repaired, alreadyInstalled: !repaired, refreshed };
+    return { installed: repaired, alreadyInstalled: !repaired, ...withRefreshed(refreshed) };
   }
 
   const config = readCursorHooks();
@@ -341,7 +352,7 @@ export function installCursorLearningHooks(): {
   return {
     installed: true,
     alreadyInstalled: false,
-    refreshed: refreshCursorLearningHooks().updated,
+    ...withRefreshed(refreshCursorLearningHooks().updated),
   };
 }
 

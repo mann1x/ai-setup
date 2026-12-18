@@ -96,17 +96,26 @@ export function installHook(): {
     // different invoker. POSIX rewrites only a path stale on this machine
     // (#271: a teammate's live install is kept); Windows rewrites any older
     // invoker form, which hasStaleCaliberPath does not see there.
+    // Read staleness before resolving the command: resolving recreates a
+    // missing launcher, which would hide that the hook named a dead one.
+    const hooks = (settings.hooks.SessionEnd[existingIndex].hooks ?? []).filter((hook) =>
+      isCaliberCommand(hook.command, REFRESH_TAIL),
+    );
+    const posixStale = hooks.map(
+      (hook) => process.platform !== 'win32' && hasStaleCaliberPath(hook.command),
+    );
     const desired = getHookCommand();
     let upgraded = false;
-    for (const hook of settings.hooks.SessionEnd[existingIndex].hooks ?? []) {
-      if (!isCaliberCommand(hook.command, REFRESH_TAIL) || hook.command === desired) continue;
-      if (process.platform === 'win32' || hasStaleCaliberPath(hook.command)) {
+    hooks.forEach((hook, i) => {
+      const stale = process.platform === 'win32' ? hook.command !== desired : posixStale[i];
+      if (stale) {
         hook.command = desired;
         upgraded = true;
       }
-    }
-    if (upgraded) writeSettings(settings);
-    return { installed: false, alreadyInstalled: true, upgraded };
+    });
+    if (!upgraded) return { installed: false, alreadyInstalled: true, upgraded: false };
+    writeSettings(settings);
+    return { installed: true, alreadyInstalled: false, upgraded: true };
   }
 
   settings.hooks.SessionEnd.push({

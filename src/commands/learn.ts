@@ -533,7 +533,7 @@ export async function learnInstallCommand() {
     } else if (r.alreadyInstalled) {
       console.log(chalk.dim('  Claude Code hooks already installed'));
     }
-    if (r.refreshed > 0) {
+    if ((r.refreshed ?? 0) > 0) {
       console.log(
         chalk.green('✓') + ` ${r.refreshed} Claude Code hook command(s) rewritten for this version`,
       );
@@ -549,7 +549,7 @@ export async function learnInstallCommand() {
     } else if (r.alreadyInstalled) {
       console.log(chalk.dim('  Cursor hooks already installed'));
     }
-    if (r.refreshed > 0) {
+    if ((r.refreshed ?? 0) > 0) {
       console.log(
         chalk.green('✓') + ` ${r.refreshed} Cursor hook command(s) rewritten for this version`,
       );

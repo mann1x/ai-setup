@@ -31,7 +31,7 @@
 // gets the real pipes, and bInheritHandles so they survive the call.
 //
 // Built as /target:winexe (Windows subsystem) so the launcher itself never
-// owns a console. Compiled on demand by src/utils/hook-command.ts using the
+// owns a console. Compiled on demand by src/lib/resolve-caliber.ts using the
 // csc.exe that ships with the .NET Framework on every Windows, so no binary
 // is committed or published.
 //

@@ -148,7 +148,7 @@ export async function hooksCommand(options: {
     if (fs.existsSync('.claude')) {
       const r = installLearningHooks();
       if (r.installed) console.log(chalk.green('  ✓') + ' Claude Code learning hooks enabled');
-      if (r.refreshed > 0) {
+      if ((r.refreshed ?? 0) > 0) {
         console.log(
           chalk.green('  ✓') +
             ` Claude Code learning hooks: ${r.refreshed} command(s) rewritten for this version`,
@@ -158,7 +158,7 @@ export async function hooksCommand(options: {
     if (fs.existsSync('.cursor')) {
       const r = installCursorLearningHooks();
       if (r.installed) console.log(chalk.green('  ✓') + ' Cursor learning hooks enabled');
-      if (r.refreshed > 0) {
+      if ((r.refreshed ?? 0) > 0) {
         console.log(
           chalk.green('  ✓') +
             ` Cursor learning hooks: ${r.refreshed} command(s) rewritten for this version`,
