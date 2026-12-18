@@ -241,4 +241,45 @@ describe('learning-hook refresh (an installed hook is not necessarily a current 
       process.env.HOME = home;
     }
   });
+  it("on Windows keeps another host's command in a shared hooks file", async () => {
+    // .claude/settings.json and .cursor/hooks.json are committed; a POSIX host's
+    // command must survive a Windows refresh, or the two hosts rewrite each
+    // other's files forever (seen on pandorum, 2026-12-18).
+    const foreign = [
+      '/opt/homebrew/bin/caliber learn observe', // differs from this host's resolved path
+      '"$HOME"/.caliber/bin/caliber learn observe',
+      'caliber learn observe',
+      'npx --yes @rely-ai/caliber learn observe',
+    ];
+    writeSettings({
+      hooks: {
+        PostToolUse: foreign.map((command) => ({
+          matcher: '',
+          hooks: [{ type: 'command', command }],
+        })),
+      },
+    });
+    fs.mkdirSync('.cursor');
+    const cursor = { version: 1, hooks: { postToolUse: [{ command: foreign[0] }] } };
+    fs.writeFileSync(path.join('.cursor', 'hooks.json'), JSON.stringify(cursor, null, 2));
+
+    const { refreshLearningHooks, refreshCursorLearningHooks } =
+      await import('../learning-hooks.js');
+    expect(refreshLearningHooks()).toEqual({ updated: 0 });
+    expect(refreshCursorLearningHooks()).toEqual({ updated: 0 });
+    expect(readSettings().hooks.PostToolUse.map((e) => e.hooks[0].command)).toEqual(foreign);
+    expect(JSON.parse(fs.readFileSync(path.join('.cursor', 'hooks.json'), 'utf-8'))).toEqual(
+      cursor,
+    );
+  });
+
+  it('on Windows still rewrites an older Windows invoker', async () => {
+    const old = '"C:/x/node.exe" "C:/x/@rely-ai/caliber/dist/bin.js" learn observe';
+    writeSettings({
+      hooks: { PostToolUse: [{ matcher: '', hooks: [{ type: 'command', command: old }] }] },
+    });
+    const { refreshLearningHooks } = await import('../learning-hooks.js');
+    expect(refreshLearningHooks()).toEqual({ updated: 1 });
+    expect(readSettings().hooks.PostToolUse[0].hooks[0].command).not.toBe(old);
+  });
 });

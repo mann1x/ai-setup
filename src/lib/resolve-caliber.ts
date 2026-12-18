@@ -316,6 +316,20 @@ export function resolveCaliberHookInvoker(): string {
 }
 
 /**
+ * Whether a caliber hook command is a Windows invocation this machine may
+ * replace: a drive-letter path (node-direct, launcher, ``.cmd``/``.exe``) or
+ * the old ``wscript`` + ``hook-runner.vbs`` wrapper.
+ *
+ * Hook files are committed and shared across hosts. A POSIX path, the shared
+ * ``"$HOME"`` launcher, a bare ``caliber`` or an ``npx`` form was written by
+ * another host (or works anywhere), so a Windows refresh leaves it alone;
+ * rewriting it made two hosts rewrite each other's commands on every refresh.
+ */
+export function isWindowsHookCommand(command: string): boolean {
+  return /^\s*(?:wscript\b|"?[A-Za-z]:[\\/])/i.test(command);
+}
+
+/**
  * Check whether a hook command refers to caliber, regardless of whether
  * it uses a bare `caliber` or an absolute path ending in `caliber`.
  * Matches by looking for the caliber binary name + the subcommand tail.

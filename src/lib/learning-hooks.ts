@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { isCaliberCommand } from './resolve-caliber.js';
+import { isCaliberCommand, isWindowsHookCommand } from './resolve-caliber.js';
 import {
   hasStaleCaliberPath,
   resolveCursorHookInvoker,
@@ -137,7 +137,8 @@ export function refreshLearningHooks(): { updated: number } {
   // POSIX belongs to the stale-path repair above: hooks there use the shared
   // "$HOME" launcher, and a teammate's live install must be kept (#271).
   // Windows has no such repair (hasStaleCaliberPath is false there), and its
-  // invoker form changed (wscript/VBS -> hook-launcher.exe), so rewrite it.
+  // invoker form changed (wscript/VBS -> hook-launcher.exe), so rewrite a
+  // Windows-form command; another host's command is kept (isWindowsHookCommand).
   if (process.platform !== 'win32') return { updated: 0 };
   const settings = readSettings();
   if (!settings.hooks) return { updated: 0 };
@@ -148,7 +149,11 @@ export function refreshLearningHooks(): { updated: number } {
     if (!Array.isArray(matchers)) continue;
     for (const entry of matchers) {
       for (const h of entry.hooks ?? []) {
-        if (isCaliberCommand(h.command, cfg.tail) && h.command !== cfg.command) {
+        if (
+          isCaliberCommand(h.command, cfg.tail) &&
+          isWindowsHookCommand(h.command) &&
+          h.command !== cfg.command
+        ) {
           h.command = cfg.command;
           updated++;
         }
@@ -299,7 +304,8 @@ export function refreshCursorLearningHooks(): { updated: number } {
   // POSIX belongs to the stale-path repair above: hooks there use the shared
   // "$HOME" launcher, and a teammate's live install must be kept (#271).
   // Windows has no such repair (hasStaleCaliberPath is false there), and its
-  // invoker form changed (wscript/VBS -> hook-launcher.exe), so rewrite it.
+  // invoker form changed (wscript/VBS -> hook-launcher.exe), so rewrite a
+  // Windows-form command; another host's command is kept (isWindowsHookCommand).
   if (process.platform !== 'win32') return { updated: 0 };
   const config = readCursorHooks();
   const bin = resolveCursorHookInvoker();
@@ -310,7 +316,11 @@ export function refreshCursorLearningHooks(): { updated: number } {
     if (!Array.isArray(entries)) continue;
     const desired = `${bin} ${cfg.tail}`;
     for (const e of entries) {
-      if (isCaliberCommand(e.command, cfg.tail) && e.command !== desired) {
+      if (
+        isCaliberCommand(e.command, cfg.tail) &&
+        isWindowsHookCommand(e.command) &&
+        e.command !== desired
+      ) {
         e.command = desired;
         updated++;
       }

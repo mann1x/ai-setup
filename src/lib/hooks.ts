@@ -5,6 +5,7 @@ import {
   isCaliberCommand,
   isNpxResolution,
   resolveWindowsNodeBinInvocation,
+  isWindowsHookCommand,
   resolveCaliberHookInvoker,
   toHookPath,
 } from './resolve-caliber.js';
@@ -94,8 +95,9 @@ export function installHook(): {
   if (existingIndex !== -1) {
     // Ours, but maybe written for another path or by an older version with a
     // different invoker. POSIX rewrites only a path stale on this machine
-    // (#271: a teammate's live install is kept); Windows rewrites any older
-    // invoker form, which hasStaleCaliberPath does not see there.
+    // (#271: a teammate's live install is kept); Windows rewrites an older
+    // Windows invoker form, which hasStaleCaliberPath does not see there, and
+    // keeps another host's command (isWindowsHookCommand).
     // Read staleness before resolving the command: resolving recreates a
     // missing launcher, which would hide that the hook named a dead one.
     const hooks = (settings.hooks.SessionEnd[existingIndex].hooks ?? []).filter((hook) =>
@@ -107,7 +109,10 @@ export function installHook(): {
     const desired = getHookCommand();
     let upgraded = false;
     hooks.forEach((hook, i) => {
-      const stale = process.platform === 'win32' ? hook.command !== desired : posixStale[i];
+      const stale =
+        process.platform === 'win32'
+          ? isWindowsHookCommand(hook.command) && hook.command !== desired
+          : posixStale[i];
       if (stale) {
         hook.command = desired;
         upgraded = true;
